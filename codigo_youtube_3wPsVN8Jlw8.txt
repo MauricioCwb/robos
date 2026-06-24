@@ -1,0 +1,49 @@
+//WAverage(TipoSerie : SeriePeriodo, Periodo : Integer)
+//Tilson(Fator : Float, Media : Integer)
+
+Input
+
+Alvo(1000);
+MediaCurta(5);
+MediaLonga(10);
+
+Var
+
+MediaC, MediaL : Float;
+
+Inicio
+
+//MediaC := MediaExp(MediaCurta, Fechamento);
+//MediaL := MediaExp(MediaLonga, Fechamento);
+
+MediaC := WAverage(Fechamento, MediaCurta);
+MediaL := WAverage(Fechamento, MediaLonga);
+
+    Se (IsBought) entao
+    Inicio
+        Se (MediaC[1] > MediaL[1]) e (MediaC[0] < MediaL[0]) entao
+            ReversePosition;
+
+        SellToCoverLimit(BuyPrice+Alvo);
+    Fim;
+
+    Se (IsSold) entao
+    Inicio
+        Se (MediaC[1] < MediaL[1]) e (MediaC[0] > MediaL[0]) entao
+            ReversePosition;
+
+        BuyToCoverLimit(SellPrice-Alvo);
+    Fim;
+
+    Se (HasPosition = False) entao
+    Inicio
+        // Cruzamento para Baixo
+        Se (MediaC[1] > MediaL[1]) e (MediaC[0] < MediaL[0]) entao
+            SellShortAtMarket;
+
+        // Cruzamento para cima
+        Se (MediaC[1] < MediaL[1]) e (MediaC[0] > MediaL[0]) entao
+            BuyAtMarket;
+    Fim;
+
+Fim;

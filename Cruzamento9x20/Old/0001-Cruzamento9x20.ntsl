@@ -1,0 +1,353 @@
+﻿// Cruzamento9x20.ntsl
+// Conversao operacional do Cruzamento9x20.mq5 para Profit/NTSL.
+// Foco: manter os mesmos lancamentos entre MT5 e Profit.
+// Quantidade: 1
+// Qt. Maxima: 5
+// Excutar nos Limites: 
+// Parada Pontual: 200,00
+// Stop Maximo: 100,00
+// UsarStopReal: Sim
+
+input
+   InpParadaPontos(100.0);
+   InpUsarParadaReal(true);
+   InpStopMaximoPontos(100.0);
+   InpUsarStopReal(true);
+   InpHorarioInicio(950);
+   InpHorarioFechamento(1820);
+
+var
+   sMedRapida, sMedLenta : Serie;
+   rapidaAtual, rapidaAnterior : Float;
+   lentaAtual, lentaAnterior : Float;
+   distanciaMedias : Float;
+   pontosAtual : Float;
+   precoStop : Float;
+   precoAlvo : Float;
+   cruzouParaCima, cruzouParaBaixo : Boolean;
+   rapidaAcima, rapidaAbaixo : Boolean;
+   distanciaOk : Boolean;
+   aguardandoPrimeiroCruzamento : Boolean;
+   bloqueadoPorParadaPontos : Boolean;
+   bloqueadoPorStopPontos : Boolean;
+   podeProcessarSinal : Boolean;
+   tinhaPosicaoAnterior : Boolean;
+   sinalAtual : Integer;
+   sinalBloqueadoPorParada : Integer;
+   sinalBloqueadoPorStop : Integer;
+   sinalPosicaoAnterior : Integer;
+   ultimoSinalOperado : Integer;
+   ultimaBarraOperada : Integer;
+   linhaEstado : Float;
+
+begin
+   if (CurrentBar() = 0) then
+   begin
+      aguardandoPrimeiroCruzamento := True;
+      bloqueadoPorParadaPontos := False;
+      bloqueadoPorStopPontos := False;
+      podeProcessarSinal := False;
+      tinhaPosicaoAnterior := False;
+      sinalAtual := 0;
+      sinalBloqueadoPorParada := 0;
+      sinalBloqueadoPorStop := 0;
+      sinalPosicaoAnterior := 0;
+      ultimoSinalOperado := 0;
+      ultimaBarraOperada := -1;
+   end;
+
+   sMedRapida := MediaExp(9, Close);
+   sMedLenta := Media(20, Close);
+
+   Plot(sMedRapida);
+   Plot2(sMedLenta);
+   SetPlotColor(1, clLime);
+   SetPlotColor(2, clRed);
+   SetPlotWidth(1, 2);
+   SetPlotWidth(2, 2);
+
+   if (IsBought()) then
+   begin
+      linhaEstado := Close;
+      SetPlotColor(3, clLime);
+   end
+   else if (IsSold()) then
+   begin
+      linhaEstado := Close;
+      SetPlotColor(3, clRed);
+   end
+   else
+   begin
+      linhaEstado := Close;
+      SetPlotColor(3, clWhite);
+   end;
+
+   Plot3(linhaEstado);
+   SetPlotWidth(3, 4);
+
+   if (CurrentBar() >= 22) then
+   begin
+      // O MQ5 usa candle fechado: no NTSL isso corresponde a comparar [1] contra [2].
+      rapidaAtual := sMedRapida[1];
+      rapidaAnterior := sMedRapida[2];
+      lentaAtual := sMedLenta[1];
+      lentaAnterior := sMedLenta[2];
+
+      cruzouParaCima := (rapidaAnterior <= lentaAnterior) and (rapidaAtual > lentaAtual);
+      cruzouParaBaixo := (rapidaAnterior >= lentaAnterior) and (rapidaAtual < lentaAtual);
+      rapidaAcima := (rapidaAtual > lentaAtual);
+      rapidaAbaixo := (rapidaAtual < lentaAtual);
+      distanciaMedias := Abs(rapidaAtual - lentaAtual);
+      distanciaOk := (distanciaMedias >= 62.0);
+
+      if (distanciaOk) and (rapidaAcima) then
+         sinalAtual := 1
+      else if (distanciaOk) and (rapidaAbaixo) then
+         sinalAtual := -1
+      else
+         sinalAtual := 0;
+
+      if (InpUsarStopReal) and
+         (InpStopMaximoPontos > 0) and
+         (tinhaPosicaoAnterior) and
+         (not HasPosition()) then
+      begin
+         bloqueadoPorStopPontos := True;
+         sinalBloqueadoPorStop := sinalPosicaoAnterior;
+      end;
+
+      if (((InpUsarStopReal) and (InpStopMaximoPontos > 0)) or
+          ((InpUsarParadaReal) and (InpParadaPontos > 0))) and (HasPosition()) then
+      begin
+         CancelPendingOrders;
+
+         if (IsBought()) then
+         begin
+            if (InpUsarParadaReal) and (InpParadaPontos > 0) then
+            begin
+               precoAlvo := Price + InpParadaPontos;
+               SellToCoverLimit(precoAlvo);
+            end;
+
+            if (InpUsarStopReal) and (InpStopMaximoPontos > 0) then
+            begin
+               precoStop := Price - InpStopMaximoPontos;
+               SellToCoverStop(precoStop, precoStop);
+            end;
+         end
+         else if (IsSold()) then
+         begin
+            if (InpUsarParadaReal) and (InpParadaPontos > 0) then
+            begin
+               precoAlvo := Price - InpParadaPontos;
+               BuyToCoverLimit(precoAlvo);
+            end;
+
+            if (InpUsarStopReal) and (InpStopMaximoPontos > 0) then
+            begin
+               precoStop := Price + InpStopMaximoPontos;
+               BuyToCoverStop(precoStop, precoStop);
+            end;
+         end;
+      end;
+
+      podeProcessarSinal := True;
+
+      if (InpHorarioInicio > 0) and (Time < InpHorarioInicio) then
+         podeProcessarSinal := False;
+
+      if (podeProcessarSinal) and (Time >= InpHorarioFechamento) then
+      begin
+         if (HasPosition()) then
+         begin
+            CancelPendingOrders;
+            ClosePosition;
+         end;
+
+         podeProcessarSinal := False;
+      end;
+
+      if (podeProcessarSinal) and (InpParadaPontos > 0) and (not InpUsarParadaReal) then
+      begin
+         if (IsBought()) then
+         begin
+            pontosAtual := Close - Price;
+
+            if (pontosAtual >= InpParadaPontos) then
+            begin
+               CancelPendingOrders;
+               ClosePosition;
+               bloqueadoPorParadaPontos := True;
+               sinalBloqueadoPorParada := 1;
+               podeProcessarSinal := False;
+            end;
+         end
+         else if (IsSold()) then
+         begin
+            pontosAtual := Price - Close;
+
+            if (pontosAtual >= InpParadaPontos) then
+            begin
+               CancelPendingOrders;
+               ClosePosition;
+               bloqueadoPorParadaPontos := True;
+               sinalBloqueadoPorParada := -1;
+               podeProcessarSinal := False;
+            end;
+         end;
+      end;
+
+      if (podeProcessarSinal) and (InpStopMaximoPontos > 0) and (not InpUsarStopReal) then
+      begin
+         if (IsBought()) then
+         begin
+            pontosAtual := Close - Price;
+
+            if (pontosAtual <= -InpStopMaximoPontos) then
+            begin
+               CancelPendingOrders;
+               ClosePosition;
+               bloqueadoPorStopPontos := True;
+               sinalBloqueadoPorStop := 1;
+               podeProcessarSinal := False;
+            end;
+         end
+         else if (IsSold()) then
+         begin
+            pontosAtual := Price - Close;
+
+            if (pontosAtual <= -InpStopMaximoPontos) then
+            begin
+               CancelPendingOrders;
+               ClosePosition;
+               bloqueadoPorStopPontos := True;
+               sinalBloqueadoPorStop := -1;
+               podeProcessarSinal := False;
+            end;
+         end;
+      end;
+
+      if (podeProcessarSinal) and (bloqueadoPorParadaPontos) then
+      begin
+         if (sinalAtual <> 0) and (sinalAtual <> sinalBloqueadoPorParada) then
+         begin
+            bloqueadoPorParadaPontos := False;
+            sinalBloqueadoPorParada := 0;
+         end
+         else
+            podeProcessarSinal := False;
+      end;
+
+      if (podeProcessarSinal) and (bloqueadoPorStopPontos) then
+      begin
+         if (sinalAtual <> 0) and (sinalAtual <> sinalBloqueadoPorStop) then
+         begin
+            bloqueadoPorStopPontos := False;
+            sinalBloqueadoPorStop := 0;
+         end
+         else
+            podeProcessarSinal := False;
+      end;
+
+      if (podeProcessarSinal) and (sinalAtual = 0) then
+         podeProcessarSinal := False;
+
+      if (podeProcessarSinal) and (aguardandoPrimeiroCruzamento) then
+      begin
+         if ((cruzouParaCima) and (sinalAtual = 1)) or
+            ((cruzouParaBaixo) and (sinalAtual = -1)) then
+            aguardandoPrimeiroCruzamento := False
+         else
+            podeProcessarSinal := False;
+      end;
+
+      if (podeProcessarSinal) then
+      begin
+         if (sinalAtual = 1) and (IsBought()) then
+            podeProcessarSinal := False
+         else if (sinalAtual = -1) and (IsSold()) then
+            podeProcessarSinal := False
+         else if (ultimoSinalOperado <> 0) and (CurrentBar() = ultimaBarraOperada) then
+            podeProcessarSinal := False;
+      end;
+
+      if (podeProcessarSinal) then
+      begin
+         if (sinalAtual = 1) then
+         begin
+            if (IsSold()) then
+            begin
+               CancelPendingOrders;
+               BuyToCoverAtMarket;
+            end;
+
+            BuyAtMarket;
+            if ((InpUsarStopReal) and (InpStopMaximoPontos > 0)) or
+               ((InpUsarParadaReal) and (InpParadaPontos > 0)) then
+            begin
+               if (InpUsarParadaReal) and (InpParadaPontos > 0) then
+               begin
+                  precoAlvo := Close + InpParadaPontos;
+                  SellToCoverLimit(precoAlvo);
+               end;
+
+               if (InpUsarStopReal) and (InpStopMaximoPontos > 0) then
+               begin
+                  precoStop := Close - InpStopMaximoPontos;
+                  SellToCoverStop(precoStop, precoStop);
+               end;
+            end;
+
+            ultimoSinalOperado := 1;
+            ultimaBarraOperada := CurrentBar();
+         end
+         else if (sinalAtual = -1) then
+         begin
+            if (IsBought()) then
+            begin
+               CancelPendingOrders;
+               SellToCoverAtMarket;
+            end;
+
+            SellShortAtMarket;
+            if ((InpUsarStopReal) and (InpStopMaximoPontos > 0)) or
+               ((InpUsarParadaReal) and (InpParadaPontos > 0)) then
+            begin
+               if (InpUsarParadaReal) and (InpParadaPontos > 0) then
+               begin
+                  precoAlvo := Close - InpParadaPontos;
+                  BuyToCoverLimit(precoAlvo);
+               end;
+
+               if (InpUsarStopReal) and (InpStopMaximoPontos > 0) then
+               begin
+                  precoStop := Close + InpStopMaximoPontos;
+                  BuyToCoverStop(precoStop, precoStop);
+               end;
+            end;
+
+            ultimoSinalOperado := -1;
+            ultimaBarraOperada := CurrentBar();
+         end;
+      end;
+
+      if (IsBought()) then
+      begin
+         tinhaPosicaoAnterior := True;
+         sinalPosicaoAnterior := 1;
+      end
+      else if (IsSold()) then
+      begin
+         tinhaPosicaoAnterior := True;
+         sinalPosicaoAnterior := -1;
+      end
+      else
+      begin
+         tinhaPosicaoAnterior := False;
+         sinalPosicaoAnterior := 0;
+      end;
+   end;
+end;
+
+
+
