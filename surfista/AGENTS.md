@@ -10,5 +10,9 @@
   `C:\Users\mauri\AppData\Roaming\MetaQuotes\Terminal\FB9A56D617EDDDFE29EE54EBEFFE96C1\MQL5\Experts`.
 - Confirme que os arquivos do projeto e os arquivos instalados possuem os mesmos
   hashes.
-- Quando uma versão usar indicador auxiliar, preserve o mesmo número no nome,
-  compile seus arquivos `.mq5`/`.ex5` e copie-os para `MQL5/Indicators`.
+- Não gere uma nova versão do indicador de curvas a cada nova versão do EA.
+  Reutilize `surfista_003_curvas` enquanto o cálculo, os parâmetros e o contrato
+  dos buffers continuarem compatíveis.
+- Crie e compile outro indicador auxiliar somente quando houver mudança real nas
+  curvas ou nos buffers. Nesse caso, copie seus arquivos `.mq5`/`.ex5` para
+  `MQL5/Indicators` e atualize o EA para usar o novo nome.
